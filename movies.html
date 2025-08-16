@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <!-- SEO Improvements: Added meta description and keywords -->
+  <meta name="description" content="Browse and select movies to watch on Let's Drink. Explore our curated movie collection.">
+  <meta name="keywords" content="movies, movie selection, let's drink, entertainment, streaming">
+  <title>Let's Drink — Movies</title>
+  <style>
+    :root {
+      /* single source of truth for both pages */
+      --bg-grad-start: #0b0b0f;
+      --bg-grad-end: #15151a;
+      --overlay: rgba(0,0,0,.65);
+      --accent: #ff6f61;
+      --text: #ffffff;
+      --focus-outline: #ff6f61; /* Added for visible focus states */
+    }
+
+    /* Base */
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* SAME BACKGROUND AS INDEX (no photos) */
+    #bg, #bg::before, #bg::after {
+      position: fixed; inset: 0; pointer-events: none;
+    }
+    #bg { z-index: -3; }
+    /* soft gradient + blur */
+    #bg::before {
+      content: "";
+      background: linear-gradient(135deg, var(--bg-grad-start) 0%, var(--bg-grad-end) 100%);
+      filter: blur(10px);
+      transform: scale(1.02);
+      z-index: -3;
+    }
+    /* dark overlay */
+    #bg::after {
+      content: "";
+      background: var(--overlay);
+      z-index: -2;
+    }
+
+    header {
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px 16px 8px;
+      position: relative;
+    }
+    #back-btn {
+      position: absolute; left: 16px; top: 18px;
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.12);
+      color: var(--text);
+      padding: 8px 14px; border-radius: 10px; cursor: pointer;
+      transition: background .25s, transform .1s, outline .1s;
+      backdrop-filter: blur(6px);
+    }
+    #back-btn:hover { background: rgba(255,255,255,.18); }
+    #back-btn:active { transform: translateY(1px); }
+    /* Accessibility: Visible focus state */
+    #back-btn:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 2px; }
+
+    h1 {
+      margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: .3px; opacity: .95;
+    }
+
+    /* Horizontal movie roll */
+    .movie-roll {
+      display: flex; gap: 16px;
+      overflow-x: auto; padding: 20px 16px 28px;
+      scroll-behavior: smooth;
+    }
+    .movie-roll::-webkit-scrollbar { height: 8px; }
+    .movie-roll::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,.16); border-radius: 999px;
+    }
+
+    /* Card */
+    .card {
+      position: relative; flex: 0 0 auto;
+      width: 220px; height: 330px; border-radius: 16px; overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0,0,0,.45);
+      transform: translateZ(0);
+      transition: transform .25s ease, box-shadow .25s ease, outline .1s;
+      background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 16px 40px rgba(0,0,0,.55);
+    }
+    /* Accessibility: Visible focus state */
+    .card:focus-visible {
+      outline: 2px solid var(--focus-outline); outline-offset: 2px;
+    }
+
+    .thumb {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      filter: saturate(1.05) contrast(1.02);
+    }
+
+    /* translucent overlay on hover with title */
+    .overlay {
+      position: absolute; inset: 0;
+      display: flex; align-items: flex-end; justify-content: center;
+      padding: 12px;
+      background: linear-gradient(to top, rgba(0,0,0,.55) 0%, rgba(0,0,0,.15) 70%, transparent 100%);
+      opacity: 0; transition: opacity .25s ease;
+    }
+    .card:hover .overlay { opacity: 1; }
+
+    .title-chip {
+      width: 100%;
+      text-align: center;
+      background: rgba(0,0,0,.55);
+      border: 1px solid rgba(255,255,255,.1);
+      color: var(--text);
+      padding: 8px 10px; border-radius: 10px;
+      font-weight: 600; font-size: .95rem;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Page padding container */
+    .container {
+      max-width: 1200px; margin: 0 auto; padding: 0 8px 24px;
+    }
+
+    /* Helper for empty/error/loading states */
+    .empty {
+      text-align: center; opacity: .7; padding: 40px 16px;
+    }
+
+    /* Loading state */
+    .loading {
+      text-align: center; padding: 40px 16px;
+      font-size: 1rem; opacity: .9;
+    }
+    .loading::after {
+      content: '';
+      display: inline-block;
+      width: 24px; height: 24px;
+      border: 3px solid var(--accent);
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-left: 8px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="bg"></div>
+
+  <header class="container">
+    <button id="back-btn" aria-label="Back to Home">← Back</button>
+    <h1>Choose a Movie</h1>
+  </header>
+
+  <main class="container">
+    <section id="roll" class="movie-roll" aria-label="Movie list (scroll horizontally)">
+      <!-- Cards injected here -->
+    </section>
+    <!-- Accessibility: Added aria-live for dynamic updates -->
+    <div id="empty" class="empty" style="display:none;" aria-live="polite">No movies found.</div>
+    <!-- Loading state -->
+    <div id="loading" class="loading" aria-live="polite">Loading movies...</div>
+  </main>
+
+  <script>
+    // Back to landing / index
+    document.getElementById('back-btn').addEventListener('click', () => {
+      window.location.href = 'index.html';
+    });
+
+    const roll = document.getElementById('roll');
+    const empty = document.getElementById('empty');
+    const loading = document.getElementById('loading');
+
+    // Build a single movie card
+    function createCard(movie) {
+      // Type checking for movie object
+      if (!movie || typeof movie !== 'object' || !movie.name || !movie.file) {
+        console.warn('Invalid movie object:', movie);
+        return null;
+      }
+
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', `Open ${movie.name}`);
+
+      // Fallback if thumbnail missing
+      const img = document.createElement('img');
+      img.className = 'thumb';
+      img.alt = movie.name;
+      img.src = movie.thumbnail || '';
+      img.loading = 'lazy'; // Improvement: Lazy-load images
+      img.onerror = () => {
+        img.src = '';
+        img.style.background = 'linear-gradient(135deg, #2a2a2a, #1f1f1f)';
+      };
+
+      const overlay = document.createElement('div');
+      overlay.className = 'overlay';
+
+      const chip = document.createElement('div');
+      chip.className = 'title-chip';
+      chip.textContent = movie.name;
+
+      overlay.appendChild(chip);
+      card.appendChild(img);
+      card.appendChild(overlay);
+
+      card.addEventListener('click', () => {
+        window.location.href = 'movie.html?file=' + encodeURIComponent(movie.file);
+      });
+      card.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          card.click();
+        }
+      });
+
+      return card;
+    }
+
+    // Load list
+    loading.style.display = 'block'; // Show loading state initially
+    fetch('movies/movies-list.json')
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP error! Status: ${r.status}`);
+        return r.json();
+      })
+      .then(list => {
+        loading.style.display = 'none'; // Hide loading state
+        roll.innerHTML = '';
+        if (!Array.isArray(list) || list.length === 0) {
+          empty.style.display = 'block';
+          empty.textContent = 'No movies available in the list.';
+          return;
+        }
+
+        list.forEach(movie => {
+          const card = createCard(movie);
+          if (card) roll.appendChild(card); // Only append valid cards
+        });
+      })
+      .catch(err => {
+        console.error('Failed to load movies-list.json', err);
+        loading.style.display = 'none';
+        empty.style.display = 'block';
+        empty.textContent = `Error loading movies: ${err.message}`; // More specific error message
+      });
+  </script>
+</body>
+</html>

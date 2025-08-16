@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Let's Drink - Movie</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    color: #fff;
+    background: #000;
+  }
+
+  #background {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-size: cover;
+    background-position: center;
+    filter: blur(8px);
+    z-index: -2;
+  }
+
+  #overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    z-index: -1;
+  }
+
+  #container {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    height: 100vh;
+    width: 100vw;
+    max-width: 800px;
+    margin: 0 auto;
+    padding-bottom: 40px;
+    box-sizing: border-box;
+  }
+
+  /* Centered Rule Pop-up */
+  #rule-popup {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    background: rgba(0, 0, 0, 0.7);
+    padding: 20px 30px;
+    border-radius: 15px;
+    font-size: 1.3rem;
+    text-align: center;
+    max-width: 80%;
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.5s, transform 0.5s;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #controls {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 10px;
+  }
+
+  .control-btn {
+    background: #ff6f61;
+    border: none;
+    color: white;
+    padding: 12px 20px;
+    font-size: 1rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.3s;
+  }
+
+  .control-btn:hover {
+    background: #ff4b3a;
+  }
+
+  #progress-container {
+    width: 80%;
+    height: 12px;
+    background: rgba(255,255,255,0.3);
+    border-radius: 6px;
+    margin-bottom: 5px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  #progress {
+    height: 100%;
+    width: 0;
+    background: #ff6f61;
+    transition: width 0.2s linear;
+  }
+
+  #timer {
+    font-size: 1.5rem;
+    margin-bottom: 10px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div id="background"></div>
+<div id="overlay"></div>
+
+<div id="container">
+  <div id="rule-popup"></div>
+
+  <div id="timer">00:00</div>
+  <div id="progress-container">
+    <div id="progress"></div>
+  </div>
+
+  <div id="controls">
+    <button class="control-btn" id="play-btn">Play</button>
+    <button class="control-btn" id="skip-btn">Skip</button>
+    <button class="control-btn" id="stop-btn">Stop</button>
+  </div>
+</div>
+
+<script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const file = urlParams.get('file');
+
+  let movieData = {};
+  let timer = 0;
+  let timerInterval;
+  let currentRuleIndex = 0;
+  let isPlaying = false;
+
+  const timerDisplay = document.getElementById('timer');
+  const rulePopup = document.getElementById('rule-popup');
+  const progress = document.getElementById('progress');
+  const progressContainer = document.getElementById('progress-container');
+  const background = document.getElementById('background');
+  const playBtn = document.getElementById('play-btn');
+
+  fetch(`movies/${file}`)
+    .then(res => res.json())
+    .then(data => {
+      movieData = data;
+      background.style.backgroundImage = `url('${movieData.background}')`;
+      movieData.rules = movieData.rules.sort((a,b)=>{
+        // Sort rules by timestamp in seconds
+        const [minA, secA] = a.time.split(':').map(Number);
+        const timeA = minA*60 + secA;
+        const [minB, secB] = b.time.split(':').map(Number);
+        const timeB = minB*60 + secB;
+        return timeA - timeB;
+      });
+    })
+    .catch(err => console.error('Error loading movie data:', err));
+
+  function formatTime(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2,'0');
+    const s = String(sec % 60).padStart(2,'0');
+    return `${m}:${s}`;
+  }
+
+  function updateTimer() {
+    timer++;
+    timerDisplay.textContent = formatTime(timer);
+
+    const percent = (timer / movieData.duration) * 100;
+    progress.style.width = `${Math.min(percent,100)}%`;
+
+    checkRule();
+  }
+
+  function checkRule() {
+    if (!movieData.rules) return;
+
+    // Show main rules in order
+    if (currentRuleIndex < movieData.rules.length) {
+      const nextRule = movieData.rules[currentRuleIndex];
+      const [hr, min, sec] = nextRule.time.split(':').map(Number);
+      const ruleTime = hr*3600 + min*60 + sec;
+      if (timer >= ruleTime) {
+        showRule(nextRule.rule);
+        currentRuleIndex++;
+      }
+    }
+
+    // Periodic rules
+    if (movieData.periodicRules) {
+      movieData.periodicRules.forEach(rule => {
+        if (timer !== 0 && timer % rule.interval === 0) {
+          showRule(rule.rule);
+        }
+      });
+    }
+  }
+
+  function showRule(text) {
+    rulePopup.textContent = text;
+    rulePopup.style.opacity = 1;
+    rulePopup.style.transform = 'translate(-50%, -50%) scale(1)';
+    setTimeout(() => {
+      rulePopup.style.opacity = 0;
+      rulePopup.style.transform = 'translate(-50%, -50%) scale(0.8)';
+    }, 2500);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (!isPlaying) {
+      timerInterval = setInterval(updateTimer, 1000);
+      playBtn.textContent = 'Pause';
+      isPlaying = true;
+    } else {
+      clearInterval(timerInterval);
+      playBtn.textContent = 'Play';
+      isPlaying = false;
+    }
+  });
+
+  document.getElementById('skip-btn').addEventListener('click', () => {
+    if (!movieData.rules || currentRuleIndex >= movieData.rules.length) return;
+    const nextRule = movieData.rules[currentRuleIndex];
+    const [hr, min, sec] = nextRule.time.split(':').map(Number);
+    timer = hr*3600 + min*60 + sec - 1;
+    updateTimer();
+  });
+
+  document.getElementById('stop-btn').addEventListener('click', () => {
+    clearInterval(timerInterval);
+    timer = 0;
+    currentRuleIndex = 0;
+    progress.style.width = '0';
+    playBtn.textContent = 'Play';
+    isPlaying = false;
+    rulePopup.style.opacity = 0;
+    window.location.href = 'index.html';
+  });
+
+  // Make progress bar seekable
+  progressContainer.addEventListener('click', e => {
+    if (!movieData.duration) return;
+    const rect = progressContainer.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const newPercent = clickX / rect.width;
+    timer = Math.floor(movieData.duration * newPercent);
+    updateTimer();
+  });
+</script>
+
+</body>
+</html>
